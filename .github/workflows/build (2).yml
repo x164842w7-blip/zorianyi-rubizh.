@@ -1,0 +1,38 @@
+name: APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: |
+          mkdir www
+          echo '{"private":true}' > package.json
+          npm install @capacitor/core@7 @capacitor/android@7 @capacitor/cli@7 three@0.128.0 peerjs@1.5.4
+          cp node_modules/three/build/three.min.js node_modules/peerjs/dist/peerjs.min.js www/
+          cat > fix.py <<'PY'
+          import glob,re
+          s=open(glob.glob('*.html')[0],encoding='utf-8').read()
+          s=re.sub(r'https://[^"\']+/three(\.min)?\.js','three.min.js',s)
+          s=re.sub(r'https://[^"\']+/peerjs\.min\.js','peerjs.min.js',s)
+          head='<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
+          css='<style>.keys{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));width:100%;gap:6px}.keys button{min-width:0!important;margin:0}</style>'
+          if not s.lstrip().lower().startswith('<!doctype'): s=head+s
+          open('www/index.html','w',encoding='utf-8').write(s+css)
+          PY
+          python3 fix.py
+          echo '{"appId":"ua.zorianyi.rubizh","appName":"Zorianyi Rubizh","webDir":"www"}' > capacitor.config.json
+          npx cap add android
+          sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
+          cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zorianyi-rubizh-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
